@@ -70,7 +70,7 @@
   <section id="rates" hidden>
     <h2><label for="material">Материал фасада</label></h2>
     <select class="box" id="material"></select>
-    <div class="note">Цены в единицах прайса. Валюта в Excel не указана. Для каждого материала сохраняется свой расчёт до закрытия страницы.</div>
+    <div class="note">Курс ЦБ Армении на 18.12.2026 · 1 ₽ = 4,3198 ֏. Для каждого материала сохраняется свой расчёт до закрытия страницы.</div>
     <div id="sheets"></div>
     <div class="reset"><button id="resetSheet">Очистить расчёт</button></div>
     <details open><summary>Из чего сложилась цена</summary><table id="estimate"></table></details>
@@ -1200,6 +1200,8 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
   }
 ];
   const format = value => value.toLocaleString("ru-RU", {maximumFractionDigits: 2});
+  const amdPerRub = 4.3198;
+  const fromRub = rubles => money(rubles * amdPerRub);
   const forms = profiles.map((profile, index) => {
     $("material").add(new Option(profile.name, index));
     const form = document.createElement("form");
@@ -1213,7 +1215,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
         const label = document.createElement("label");
         label.className = "field";
         label.innerHTML = '<span style="flex:1">' + esc(name) +
-          '<span class="hint">Цена ' + format(price) + '</span></span>' +
+          '<span class="hint">Цена ' + fromRub(price) + '</span></span>' +
           '<input type="number" inputmode="decimal" step="any" min="0" placeholder="0">';
         const input = label.querySelector("input");
         input.dataset.price = price;
@@ -1247,15 +1249,15 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       if (!quantity) continue;
       const sum = quantity * Number(input.dataset.price);
       subtotal += sum;
-      rows += `<tr><td>${esc(input.dataset.name)}</td><td class="n">${format(quantity)}</td><td class="n">${format(sum)}</td></tr>`;
+      rows += `<tr><td>${esc(input.dataset.name)}</td><td class="n">${format(quantity)}</td><td class="n">${fromRub(sum)}</td></tr>`;
     }
     const percent = Number(form.elements.assembly.value);
     const assembly = subtotal * percent / 100;
-    const total = format(subtotal + assembly);
+    const total = fromRub(subtotal + assembly);
     $("pm").textContent = "Итого " + total;
-    $("parts").textContent = `По прайсу ${format(subtotal)} · Сборка ${format(assembly)}`;
+    $("parts").textContent = `По прайсу ${fromRub(subtotal)} · Сборка ${fromRub(assembly)}`;
     $("estimate").innerHTML = rows +
-      `<tr><td>Сборка</td><td class="n">${format(percent)} %</td><td class="n">${format(assembly)}</td></tr>
+      `<tr><td>Сборка</td><td class="n">${format(percent)} %</td><td class="n">${fromRub(assembly)}</td></tr>
        <tr><td colspan="2"><b>Итого</b></td><td class="n"><b>${total}</b></td></tr>`;
   }
 
