@@ -71,7 +71,7 @@
 </head>
 <body>
 <div class="total"><div class="in">
-  <span id="version" style="float:right;margin:5px 0 0 8px;font-size:13px;color:#d5ded9">v1.6.0</span>
+  <span id="version" style="float:right;margin:5px 0 0 8px;font-size:13px;color:#d5ded9">v1.6.1</span>
   <div class="big" id="tot">—</div>
   <div class="pm" id="pm"></div>
   <div class="parts" id="parts"></div>
@@ -88,7 +88,6 @@
     <div class="box field" id="excelEnamel" hidden></div>
     <div class="note">Для ЛДСП цены нижних шкафов и пенала рассчитаны по HW-ERP. Курс ЦБ Армении на 18.12.2026 · 1 ₽ = 4,3198 ֏. Для каждого материала сохраняется свой расчёт до закрытия страницы.</div>
     <div id="priceDecor" hidden></div>
-    <div id="priceStandard" class="box field"><label><input type="checkbox" checked id="excelBoard"> Стандарт HW-ERP · 53 040 ֏ за лист<span class="hint" style="display:block">Снимите отметку для выбора декора Lamito</span></label></div>
     <div id="priceLdsp" hidden></div>
     <div id="sheets"></div>
     <div class="reset"><button id="resetSheet">Очистить расчёт</button></div>
@@ -97,7 +96,6 @@
   <section id="original">
   <div class="sub">Предварительная оценка. Цены на <b id="pdate"></b>.</div>
 
-  <div class="reset"><button type="button" id="reference">Пример из HW-ERP · 2,4 м</button></div>
   <div id="modules"></div>
 
   <h2>Фасады</h2>
@@ -109,9 +107,6 @@
 
   <div class="box field" id="moduleEnamel" hidden></div>
   <div id="moduleDecor" hidden></div>
-  <div id="standardBoard" class="box field" hidden>
-    <label><input id="erpBoard" type="checkbox" checked> Стандарт HW-ERP · 53 040 ֏ за лист<span class="hint" style="display:block">Снимите отметку для выбора декора Lamito</span></label>
-  </div>
   <div id="moduleLdsp" hidden></div>
   <h2>Фурнитура</h2>
   <div class="box seg">
@@ -135,7 +130,6 @@
   <div class="box" id="services"></div>
   <div class="reset">
     <button id="clear" type="button">Очистить</button>
-    <button id="example" type="button">Пример кухни 4,2 м</button>
   </div>
 
   <div id="warn"></div>
@@ -174,7 +168,7 @@ function moduleDelta(D, m, sel) {
   let d = 0;
   for (const r of m.materials) {
     const c = D.cards[r.card];
-    if (!c.facade || sel.standard) continue;
+    if (!c.facade) continue;
     if (c.kind === "sheet") {
       const factor = D.module_factor / c.usage;
       const replacement = sel.facade === "mdf" ? D.enamelPrice : sel.sheetRate * factor;
@@ -222,8 +216,11 @@ function calcKitchen(D, sel) {
   let services = 0;
   for (const service of sel.services) {
     if (service.topOnly && !countertop) continue;
-    services += service.sum;
-    lines.push({name: service.name, qty: 1, unit: "усл.", sum: service.sum});
+    const quantity = service.perMeter ? lengthM : 1;
+    if (!quantity) continue;
+    const sum = quantity * service.sum;
+    services += sum;
+    lines.push({name: service.name, qty: quantity, unit: service.perMeter ? "пог. м" : "усл.", sum});
   }
   const total = modules + countertop + montage + services;
   return { count, lengthM, topM, modules, countertop, montage, services, total,
@@ -261,28 +258,21 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
   });
   const services = [
     { name: "Установка столешницы", sum: 7277, topOnly: true },
-    { name: "Проектирование · 3 ч", sum: 27288 },
-    { name: "Закупка материалов и фурнитуры", sum: 54573 },
-    { name: "Доставка по Еревану", sum: 105053 },
+    { name: "Проектирование", sum: 11370, perMeter: true },
+    { name: "Закупка материалов и фурнитуры", sum: 20000 },
+    { name: "Доставка Ереван", sum: 55000 },
   ];
   $("services").innerHTML = services.map((item, i) =>
-    `<div class="field"><label><input type="checkbox" id="service-${i}"> ${item.name}</label><span>${money(item.sum)}</span></div>`
+    `<div class="field"><label><input type="checkbox" id="service-${i}"> ${item.name}${item.perMeter ? `<span class="hint" style="display:block">${money(item.sum)} за пог. м</span>` : ""}</label><span class="serviceSum">${money(item.sum)}</span></div>`
   ).join("");
   document.querySelectorAll("#original input").forEach(input => input.addEventListener("input", render));
-  function loadKitchen(counts, reference = false) {
-    for (const id in qty) qty[id] = counts[id] || 0;
+  $("clear").onclick = () => {
+    for (const id in qty) qty[id] = 0;
     $("top").value = "";
-    $("montagePercent").value = reference ? 0 : D.montagePercent;
-    services.forEach((item, i) => $("service-" + i).checked = reference);
-    if (reference) {
-      for (const name of ["facade", "hw", "top"]) document.querySelector('input[name="' + name + '"]').checked = true;
-      $("erpBoard").checked = true;
-    }
+    $("montagePercent").value = D.montagePercent;
+    services.forEach((item, i) => $("service-" + i).checked = false);
     render();
-  }
-  $("clear").onclick = () => loadKitchen({});
-  $("example").onclick = () => loadKitchen(D.order_qty);
-  $("reference").onclick = () => loadKitchen({"n-dver":1, "n-moyka":1, "n-duh":1, "p-std":1}, true);
+  };
 
   const num = (id) => { const v = parseFloat(String($(id).value).replace(",", ".")); return Number.isFinite(v) ? v : null; };
 
@@ -300,9 +290,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
     $("moduleEnamel").hidden = sel.facade !== "mdf";
     $("moduleEnamel").textContent = money(D.enamelPrice) + " за м² · Цвет подбирается по каталогу RAL";
     $("moduleDecor").hidden = sel.facade !== "agt";
-    $("standardBoard").hidden = sel.facade !== "ldsp";
-    $("moduleLdsp").hidden = sel.facade !== "ldsp" || $("erpBoard").checked;
-    sel.standard = sel.facade === "ldsp" && $("erpBoard").checked;
+    $("moduleLdsp").hidden = sel.facade !== "ldsp";
     sel.sheetRate = sel.facade === "agt" ? modulePicker.rate() : moduleLdsp.rate();
     const r = calcKitchen(D, sel);
     for (const m of D.modules) {
@@ -310,7 +298,11 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       $("p-" + m.id).textContent = money(modulePrice(D, m, sel)) + (bare ? " · без фасада" : " за шт");
     }
     $("topHint").textContent = `по нижним модулям: ${String(Math.round(r.topM * 100) / 100).replace(".", ",")} м`;
-    $("service-0").disabled = !r.countertop;
+    services.forEach((service, i) => {
+      const checkbox = $("service-" + i);
+      checkbox.disabled = service.topOnly ? !r.countertop : service.perMeter && !r.lengthM;
+      if (service.perMeter) checkbox.closest(".field").querySelector(".serviceSum").textContent = money(service.sum * r.lengthM);
+    });
     $("monHint").textContent = money(r.montage) + " от суммы модулей и столешницы";
     if (!$("montagePercent").checkValidity()) {
       $("tot").textContent = "Проверьте процент монтажа";
@@ -653,6 +645,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
     ["U129 · Cleaf · 18 мм", 95000, "2cf319f550060c1c.jpg", 2.07, 2.8],
     ["S171 · Cleaf · 18 мм", 95000, "7dbf0914dcd350b5.jpg", 2.07, 2.8]
   ];
+  const lamitoPrice = item => item[1] * 110 / 100;
   const sheetArea = ([, , , width = 1.22, length = 2.8]) => width * length;
   function createPicker(host, isExcel, refresh, items = decors) {
     const ldsp = items === ldspDecors;
@@ -666,7 +659,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       host.querySelector(".hint").lastChild.textContent = " · 22.12.2026";
     }
     if (isExcel && ldsp) {
-      host.querySelector(".hint").append(" · Шкафы включают ЛДСП Стандарт HW-ERP. Учитывается разница в цене декора.");
+      host.querySelector(".hint").append(" · В цене шкафов учтена разница в стоимости декора.");
     } else if (isExcel) {
       host.querySelector(".hint").append(" · Декор меняет стоимость фасадов по указанной площади.");
     }
@@ -693,7 +686,8 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
     for (const item of items) {
       const button = document.createElement("button");
       button.type = "button";
-      const [name, price, image, width, length] = item;
+      const [name, , image, width, length] = item;
+      const price = lamitoPrice(item);
       button.innerHTML = '<img loading="lazy" alt="" referrerpolicy="no-referrer" src="' + (ldsp ? 'ldsp/' : 'agt/') + '' +
         encodeURIComponent(image) + '"><span>' + material + ' ' + esc(name) + '<span class="hint" style="display:block">' +
         (ldsp ? fmt1(width) + ' × ' + fmt1(length) + ' м · ' : '') +
@@ -706,7 +700,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       };
       if (!summary.textContent) choose(button, item);
     }
-    return { rate: () => selected[1] / sheetArea(selected), label: () => selected[0] };
+    return { rate: () => lamitoPrice(selected) / sheetArea(selected), label: () => selected[0] };
   }
   const modulePicker = createPicker($("moduleDecor"), false, render);
   const pricePicker = createPicker($("priceDecor"), true, renderRates);
@@ -1096,7 +1090,10 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
         extras.className = "box";
         const items = [{name:"Столешница 28 мм, 3,66 м", sum:D.countertop.options[0].price_blank}, ...services];
         extras.innerHTML = "<summary>HW-ERP · столешница и услуги</summary>" +
-          items.map(item => `<label class="field"><span style="flex:1">${item.name}<span class="hint">${money(item.sum)}</span></span>
+          items.map(item => item.perMeter
+            ? `<label class="field"><span style="flex:1">${item.name}<span class="hint">${money(item.sum)} за пог. м</span></span>
+                <span class="designTotal"></span><input type="checkbox" name="design" style="width:auto" data-name="${item.name}, пог. м" data-price="${item.sum / amdPerRub}"></label>`
+            : `<label class="field"><span style="flex:1">${item.name}<span class="hint">${money(item.sum)}</span></span>
             <input type="number" min="0" placeholder="0" data-name="${item.name}" data-price="${item.sum / amdPerRub}"></label>`).join("");
         form.append(extras);
       }
@@ -1150,6 +1147,11 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
         area.onblur = () => { if (!area.value && !area.validity.badInput) restoreArea(); };
         form.onreset = () => { delete area.dataset.manual; };
         form.updateArea = () => {
+          const design = form.elements.design;
+          const length = Number(lower.value) + Number(tall.value);
+          design.value = length;
+          design.disabled = length <= 0;
+          form.querySelector(".designTotal").textContent = money(length * Number(design.dataset.price) * amdPerRub);
           const calculated = [lower, upper, tall].reduce((sum, input, i) =>
             sum + Math.max(0, Number(input.value)) * heights[i] / 1000, 0);
           const manual = !!area.dataset.manual;
@@ -1177,8 +1179,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
     form.updateArea();
     const material = profiles[$("material").selectedIndex].name;
     $("priceDecor").hidden = material !== "AGT";
-    $("priceStandard").hidden = material !== "ЛДСП";
-    $("priceLdsp").hidden = material !== "ЛДСП" || $("excelBoard").checked;
+    $("priceLdsp").hidden = material !== "ЛДСП";
     const facade = form.elements.area;
     $("excelEnamel").hidden = material !== "МДФ Эмаль";
     $("excelEnamel").textContent = fromRub(Number(facade.dataset.price)) + " за м² · Цвет подбирается по каталогу RAL";
@@ -1188,12 +1189,11 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       const ldsp = material === "ЛДСП";
       const picker = ldsp ? priceLdsp : pricePicker;
       const base = ldsp ? D.cards[9].price / D.cards[9].sheet_m2 : 0;
-      const standard = ldsp && $("excelBoard").checked;
-      const rate = standard ? base : picker.rate();
+      const rate = picker.rate();
       included = Number(facade.dataset.included) * base;
       const difference = Number(facade.value) * rate - included;
       facade.dataset.price = rate / amdPerRub;
-      facadeName = standard ? "Стандарт HW-ERP" : material + " " + picker.label();
+      facadeName = material + " " + picker.label();
       facade.closest("label").querySelector(".hint").textContent =
         facadeName + " · " + money(rate) + " за м² · " + (ldsp ? "разница " : "") + money(difference);
       if (ldsp) facadeName = "Разница за " + facadeName;
@@ -1209,6 +1209,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
     let subtotal = 0;
     let rows = "";
     for (const input of form.querySelectorAll("[data-price]")) {
+      if (input.type === "checkbox" && !input.checked) continue;
       const quantity = Number(input.value);
       const sum = quantity * Number(input.dataset.price) - (input === facade ? included / amdPerRub : 0);
       if (Math.abs(sum) < 0.000001) continue;
@@ -1225,7 +1226,6 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
        <tr><td colspan="2"><b>Итого</b></td><td class="n"><b>${total}</b></td></tr>`;
   }
 
-  $("excelBoard").onchange = renderRates;
   $("material").onchange = renderRates;
   $("resetSheet").onclick = () => {
     forms[$("material").selectedIndex].reset();
