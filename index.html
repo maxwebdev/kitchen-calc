@@ -66,12 +66,11 @@
   #rates .decor input, .decor input { width:100%; font:inherit; border:1px solid var(--line); border-radius:8px; padding:10px; margin:8px 0; }
   #rates .decor summary { padding:6px; }
   [hidden] { display:none !important; }
-  .worktopSelect { width:100%; padding:12px; font:inherit; color:inherit; margin-top:8px; }
 </style>
 </head>
 <body>
 <div class="total"><div class="in">
-  <span id="version" style="float:right;margin:5px 0 0 8px;font-size:13px;color:#d5ded9">v1.4.0</span>
+  <span id="version" style="float:right;margin:5px 0 0 8px;font-size:13px;color:#d5ded9">v1.4.1</span>
   <div class="big" id="pm">—</div>
   <div class="pm" id="tot"></div>
   <div class="parts" id="parts"></div>
@@ -118,10 +117,8 @@
   <div class="box seg">
     <label><input type="radio" name="top" value="28" checked><span>28 мм</span></label>
     <label><input type="radio" name="top" value="36"><span>36 мм</span></label>
-    <label><input type="radio" name="top" value="lamito"><span>Lamito</span></label>
   </div>
 
-  <div id="worktop"><div class="hint">Для предварительного расчёта принята длина заготовки 3,66 м.</div></div>
   <h2>Длина столешницы и монтаж</h2>
   <div class="box">
     <div class="field"><label>Столешница, м<div class="hint" id="topHint"></div></label><input id="top" type="number" inputmode="decimal" step="0.1" min="0"></div>
@@ -193,7 +190,7 @@ function calcKitchen(D, sel) {
   let countertop = 0;
   if (topM > 0) {
     const t = D.countertop;
-    const o = sel.worktop || t.options.find((x) => x.id === sel.top) || t.options[0];
+    const o = t.options.find((x) => x.id === sel.top) || t.options[0];
     const blanks = Math.ceil(topM / t.blank_m - 1e-6);
     const joints = Math.max(0, blanks - 1);
     countertop = blanks * o.price_blank + joints * t.joint_price;
@@ -239,20 +236,6 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
 
   const num = (id) => { const v = parseFloat(String($(id).value).replace(",", ".")); return Number.isFinite(v) ? v : null; };
 
-  const worktops = [
-    { name: "Lamito 3237", price_blank: 36000 },
-    { name: "Lamito 5202", price_blank: 36000 },
-  ];
-  function worktopMenu(host, refresh) {
-    const menu = document.createElement("select");
-    menu.className = "box worktopSelect";
-    menu.setAttribute("aria-label", "Декор столешницы Lamito");
-    for (const item of worktops) menu.add(new Option(item.name + " · " + money(item.price_blank) + " за шт."));
-    host.append(menu);
-    menu.onchange = refresh;
-    return () => worktops[menu.selectedIndex];
-  }
-  const selectedWorktop = worktopMenu($("worktop"), render);
   $("montagePercent").value = D.montagePercent;
 
   function render() {
@@ -263,8 +246,6 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       top: document.querySelector("input[name=top]:checked").value,
       topOverride: num("top"), montagePercent: num("montagePercent") ?? D.montagePercent,
     };
-    $("worktop").hidden = sel.top !== "lamito";
-    if (sel.top === "lamito") sel.worktop = selectedWorktop();
     $("moduleEnamel").hidden = sel.facade !== "mdf";
     $("moduleEnamel").textContent = money(D.enamelPrice) + " за м² · Цвет подбирается по каталогу RAL";
     $("moduleDecor").hidden = sel.facade !== "agt";
@@ -1046,18 +1027,6 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
     const form = document.createElement("form");
     form.onsubmit = event => event.preventDefault();
     for (const [group, rows] of Object.entries(profile.groups)) {
-      if (group === "Столешница ALG") {
-        const panel = document.createElement("div");
-        panel.innerHTML = '<h2>Столешница Lamito</h2>';
-        const current = worktopMenu(panel, renderRates);
-        panel.insertAdjacentHTML("beforeend", '<label class="box field"><span style="flex:1">Количество, шт.</span><input type="number" min="0" step="any" inputmode="decimal" placeholder="0"></label>');
-        const quantity = panel.querySelector("input");
-        form.updateTop = () => {
-          quantity.dataset.price = current().price_blank / amdPerRub;
-          quantity.dataset.name = "Столешница " + current().name + ", шт.";
-        };
-        form.append(panel);
-      }
       const section = document.createElement("details");
       section.className = "box";
       section.open = group === "Шкафы";
@@ -1132,7 +1101,6 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
     const form = forms[$("material").selectedIndex];
     for (const item of forms) item.hidden = item !== form;
     form.updateArea();
-    form.updateTop();
     const material = profiles[$("material").selectedIndex].name;
     $("priceDecor").hidden = material !== "AGT";
     $("priceLdsp").hidden = material !== "ЛДСП";
