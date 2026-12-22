@@ -70,9 +70,9 @@
 </head>
 <body>
 <div class="total"><div class="in">
-  <span id="version" style="float:right;margin:5px 0 0 8px;font-size:13px;color:#d5ded9">v1.5.0</span>
-  <div class="big" id="pm">—</div>
-  <div class="pm" id="tot"></div>
+  <span id="version" style="float:right;margin:5px 0 0 8px;font-size:13px;color:#d5ded9">v1.5.1</span>
+  <div class="big" id="tot">—</div>
+  <div class="pm" id="pm"></div>
   <div class="parts" id="parts"></div>
 </div></div>
 <main>
@@ -294,16 +294,16 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
     $("service-0").disabled = !r.countertop;
     $("monHint").textContent = money(r.montage) + " от суммы модулей и столешницы";
     if (!$("montagePercent").checkValidity()) {
-      $("pm").textContent = "Проверьте процент монтажа";
-      for (const id of ["tot", "parts", "detail", "warn", "monHint"]) $(id).textContent = "";
+      $("tot").textContent = "Проверьте процент монтажа";
+      for (const id of ["pm", "parts", "detail", "warn", "monHint"]) $(id).textContent = "";
       return;
     }
     if (!r.count && !r.countertop && !r.services) {
-      $("pm").textContent = "Добавьте модули"; $("tot").textContent = ""; $("parts").textContent = "";
+      $("tot").textContent = "Добавьте модули"; $("pm").textContent = ""; $("parts").textContent = "";
       $("detail").innerHTML = ""; $("warn").innerHTML = ""; return;
     }
     $("pm").textContent = r.perMeter ? `${approx(r.perMeter)} за пог. м` : "Нет нижних модулей и пеналов — цену за метр не посчитать";
-  $("tot").textContent = `Кухня ${money(r.total)}`;
+    $("tot").textContent = `Кухня ${money(r.total)}`;
     $("parts").textContent = `Модули ${money(r.modules)} · Столешница ${money(r.countertop)}` +
       (r.services ? ` · Услуги ${money(r.services)}` : "") +
       (r.montage ? ` · Монтаж ${money(r.montage)}` : "");
@@ -1180,10 +1180,10 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       if (ldsp) facadeName = "Разница за " + facadeName;
     }
     $("estimate").innerHTML = "";
-    $("tot").textContent = "";
+    $("pm").textContent = "";
     $("parts").textContent = "";
     if (!form.checkValidity() || (form.elements.area.dataset.manual && !form.elements.area.value)) {
-      $("pm").textContent = "Проверьте ввод";
+      $("tot").textContent = "Проверьте ввод";
       $("parts").textContent = "Введите число от нуля";
       return;
     }
@@ -1199,7 +1199,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
     const percent = Number(form.elements.assembly.value);
     const assembly = subtotal * percent / 100;
     const total = fromRub(subtotal + assembly);
-    $("pm").textContent = "Итого " + total;
+    $("tot").textContent = "Итого " + total;
     $("parts").textContent = `По прайсу ${fromRub(subtotal)} · Монтаж ${fromRub(assembly)}`;
     $("estimate").innerHTML = rows +
       `<tr><td>Монтаж</td><td class="n">${format(percent)} %</td><td class="n">${fromRub(assembly)}</td></tr>
