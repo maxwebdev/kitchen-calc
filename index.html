@@ -48,6 +48,7 @@
   .reset button { flex:1; padding:10px; border-radius:9px; border:1px solid var(--line); background:var(--card); font-size:14px; }
   #material { width:100%; padding:12px; font:inherit; color:inherit; }
   #rates input { width:88px; }
+  #rates input[name=area] { width:108px; }
   #rates summary { padding:12px; font-weight:600; font-size:16px; }
   #rates label { overflow-wrap:anywhere; }
   #rates .hint { display:block; }
@@ -68,7 +69,7 @@
 </head>
 <body>
 <div class="total"><div class="in">
-  <span id="version" style="float:right;margin:5px 0 0 8px;font-size:13px;color:#d5ded9">v1.1.1</span>
+  <span id="version" style="float:right;margin:5px 0 0 8px;font-size:13px;color:#d5ded9">v1.2.0</span>
   <div class="big" id="pm">—</div>
   <div class="pm" id="tot"></div>
   <div class="parts" id="parts"></div>
@@ -1408,7 +1409,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
     }
   }
 ];
-  const format = value => value.toLocaleString("ru-RU", {maximumFractionDigits: 2});
+  const format = value => value.toLocaleString("ru-RU", {maximumFractionDigits: 3});
   const amdPerRub = 4.3198;
   const fromRub = rubles => money(rubles * amdPerRub);
   const forms = profiles.map((profile, index) => {
@@ -1421,6 +1422,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       section.open = group === "Шкафы";
       section.innerHTML = '<summary>' + esc(group) + '</summary>';
       for (const [name, price] of rows) {
+        if (name === "Фасад, кв м") continue;
         const label = document.createElement("label");
         label.className = "field";
         label.innerHTML = '<span style="flex:1">' + esc(name) +
@@ -1429,14 +1431,53 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
         const input = label.querySelector("input");
         input.dataset.price = price;
         input.dataset.name = group.startsWith("Столешница") ? group.slice(11) + " · " + name : name;
-        if (profile.name.includes("AGT") && name === "Фасад, кв м") {
-          label.classList.add("box");
-          form.prepend(label);
-        } else {
-          section.append(label);
-        }
+        section.append(label);
       }
       form.append(section);
+      if (group === "Шкафы") {
+        const facadeRow = profile.groups["Фасады и декор"].find(([title]) => title === "Фасад, кв м");
+        const panel = document.createElement("div");
+        panel.className = "box";
+        panel.style.marginTop = "12px";
+        panel.innerHTML = `<label class="field"><span style="flex:1">Площадь фасадов, м²
+          <span class="hint"></span></span>
+          <input name="area" type="number" min="0" step="any" inputmode="decimal"></label>
+          <div class="field"><span class="hint" style="flex:1"></span>
+          <button type="button">Вернуть авто</button></div>`;
+        const area = panel.querySelector("input");
+        const hint = panel.querySelector(".hint");
+        if (facadeRow) {
+          area.dataset.name = facadeRow[0];
+          area.dataset.price = facadeRow[1];
+          hint.textContent = "Цена " + fromRub(facadeRow[1]) + " за м²";
+        } else {
+          hint.textContent = "Справочно · без доплаты";
+        }
+        const automatic = panel.querySelector("button");
+        automatic.style.cssText = "background:var(--acc);color:white;border:0;border-radius:8px;padding:10px";
+        const [lower, upper, tall] = section.querySelectorAll("input");
+        const heights = profile.name === "МДФ пвх" ? [720, 1350, 2750] : [720, 900, 2340];
+        area.oninput = () => { area.dataset.manual = "yes"; };
+        function restoreArea() {
+          delete area.dataset.manual;
+          renderRates();
+        }
+        automatic.onclick = restoreArea;
+        area.onblur = () => { if (!area.value && !area.validity.badInput) restoreArea(); };
+        form.onreset = () => { delete area.dataset.manual; };
+        form.updateArea = () => {
+          const calculated = [lower, upper, tall].reduce((sum, input, i) =>
+            sum + Math.max(0, Number(input.value)) * heights[i] / 1000, 0);
+          const manual = !!area.dataset.manual;
+          const value = Number(calculated.toFixed(3));
+          if (!manual) area.value = value;
+          automatic.hidden = !manual;
+          const status = manual ? "Вручную · авто " + value.toLocaleString("ru-RU") + " м²" : "Авто · можно изменить";
+          panel.querySelector(".field:last-child .hint").textContent =
+            status + " · Высота низа, верха и пеналов " + heights.join(" / ") + " мм";
+        };
+        form.append(panel);
+      }
     }
     form.insertAdjacentHTML("beforeend", '<h2>Сборка</h2><label class="box field"><span style="flex:1">Доля от суммы, %</span>' +
       '<input name="assembly" type="number" inputmode="decimal" min="0" step="any" value="' + profile.assembly + '"></label>');
@@ -1448,6 +1489,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
   function renderRates() {
     const form = forms[$("material").selectedIndex];
     for (const item of forms) item.hidden = item !== form;
+    form.updateArea();
     $("priceDecor").hidden = !profiles[$("material").selectedIndex].name.includes("AGT");
     if (!$("priceDecor").hidden) {
       const facade = form.querySelector('[data-name="Фасад, кв м"]');
@@ -1456,13 +1498,13 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       facade.dataset.price = rate ? rate / amdPerRub : facade.dataset.base;
       facade.closest("label").querySelector(".hint").textContent = rate
         ? "AGT " + pricePicker.label() + " · " + money(rate) + " за м²" +
-          (Number(facade.value) > 0 ? " · " + money(rate * Number(facade.value)) : " · Укажите площадь фасадов")
+          (Number(facade.value) > 0 ? " · " + money(rate * Number(facade.value)) : " · Введите метраж или площадь")
         : "Цена " + fromRub(Number(facade.dataset.base));
     }
     $("estimate").innerHTML = "";
     $("tot").textContent = "";
     $("parts").textContent = "";
-    if (!form.checkValidity()) {
+    if (!form.checkValidity() || (form.elements.area.dataset.manual && !form.elements.area.value)) {
       $("pm").textContent = "Проверьте ввод";
       $("parts").textContent = "Введите число от нуля";
       return;
