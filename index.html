@@ -69,7 +69,7 @@
 </head>
 <body>
 <div class="total"><div class="in">
-  <span id="version" style="float:right;margin:5px 0 0 8px;font-size:13px;color:#d5ded9">v1.2.1</span>
+  <span id="version" style="float:right;margin:5px 0 0 8px;font-size:13px;color:#d5ded9">v1.3.0</span>
   <div class="big" id="pm">—</div>
   <div class="pm" id="tot"></div>
   <div class="parts" id="parts"></div>
@@ -85,6 +85,7 @@
     <select class="box" id="material"></select>
     <div class="note">Курс ЦБ Армении на 18.12.2026 · 1 ₽ = 4,3198 ֏. Для каждого материала сохраняется свой расчёт до закрытия страницы.</div>
     <div id="priceDecor" hidden></div>
+    <div id="priceLdsp" hidden></div>
     <div id="sheets"></div>
     <div class="reset"><button id="resetSheet">Очистить расчёт</button></div>
     <details open><summary>Из чего сложилась цена</summary><table id="estimate"></table></details>
@@ -98,9 +99,11 @@
   <div class="box seg">
     <label><input type="radio" name="facade" value="ldsp" checked><span>ЛДСП</span></label>
     <label><input type="radio" name="facade" value="agt"><span>AGT</span></label>
+    <label><input type="radio" name="facade" value="mdf"><span>МДФ Эмаль</span></label>
   </div>
 
   <div id="moduleDecor" hidden></div>
+    <div id="moduleLdsp" hidden></div>
   <h2>Фурнитура</h2>
   <div class="box seg">
     <label><input type="radio" name="hw" value="base" checked><span>Стандарт (DTC)</span></label>
@@ -145,12 +148,15 @@ const D = {"price_date":"16.12.2026","works_scale":2.842445,"blum_factor":2,"mon
 // Переключатели — надбавки к цене модуля: AGT вместо ЛДСП-фасада, BLUM вместо стандартной фурнитуры.
 function moduleDelta(D, m, sel) {
   let d = 0;
-  if (sel.facade === "agt") {
-    for (const r of m.materials) {
-      const c = D.cards[r.card];
-      if (!c.facade || c.kind !== "sheet") continue;
-      const original = c.price / c.sheet_m2;
-      d += r.area_m2 * (sel.agtRate - original) / c.usage * D.module_factor;
+  for (const r of m.materials) {
+    const c = D.cards[r.card];
+    if (!c.facade) continue;
+    if (c.kind === "sheet") {
+      const factor = D.module_factor / c.usage;
+      const replacement = sel.facade === "mdf" ? 60000 : sel.sheetRate * factor;
+      d += r.area_m2 * (replacement - c.price / c.sheet_m2 * factor);
+    } else if (sel.facade === "mdf" && c.kind === "edge") {
+      d -= r.length_m * c.price * D.module_factor;
     }
   }
   if (sel.hw === "blum") {
@@ -241,7 +247,8 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       lengthOverride: null, topOverride: num("top"), montageDay: D.montage_day,
     };
     $("moduleDecor").hidden = sel.facade !== "agt";
-    sel.agtRate = modulePicker.rate();
+    $("moduleLdsp").hidden = sel.facade !== "ldsp";
+    sel.sheetRate = sel.facade === "agt" ? modulePicker.rate() : moduleLdsp.rate();
     const r = calcKitchen(D, sel);
     for (const m of D.modules) $("p-" + m.id).textContent = approx(modulePrice(D, m, sel)) + " за шт";
     $("topHint").textContent = `по нижним модулям: ${String(Math.round(r.topM * 100) / 100).replace(".", ",")} м`;
@@ -252,9 +259,8 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       $("detail").innerHTML = ""; $("warn").innerHTML = ""; return;
     }
     $("pm").textContent = r.perMeter ? `${approx(r.perMeter)} за пог. м` : "Нет нижних модулей и пеналов — цену за метр не посчитать";
-    const displayPrice = sel.facade === "agt" ? money : approx;
-    $("tot").textContent = `Кухня ${displayPrice(r.total)}`;
-    $("parts").textContent = `Модули ${displayPrice(r.modules)} · Столешница ${approx(r.countertop)}` +
+  $("tot").textContent = `Кухня ${money(r.total)}`;
+    $("parts").textContent = `Модули ${money(r.modules)} · Столешница ${approx(r.countertop)}` +
       (r.montage ? ` · Монтаж ${approx(r.montage)}` : "");
     let t = "";
     for (const l of r.lines) t += `<tr><td>${esc(l.name)}</td><td class="n">${esc(String(l.qty).replace(".", ","))} ${esc(l.unit)}</td><td class="n">${money(l.sum)}</td></tr>`;
@@ -398,13 +404,206 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
     ["3P 3069",64000,"c135328012c8937f.jpg"],
     ["3P 3062",64000,"eabe2c1355ad33a3.jpg"]
   ];
-  const sheetArea = 1.22 * 2.8;
-  function createPicker(host, isExcel, refresh) {
+  const ldspDecors = [
+    ["01 · матовый · 18 мм", 25000, "6ad4f6b9419f3c8f.jpg", 1.83, 3.66],
+    ["07 · матовый · 18 мм", 25000, "2c2d393a91bd9dd9.jpg", 1.83, 3.66],
+    ["66 Duz · матовый · 18 мм", 25000, "45a8abbefb984610.jpg", 1.83, 3.66],
+    ["58 · матовый · 18 мм", 30500, "2127c65a11818b91.jpg", 1.83, 3.66],
+    ["W309 · матовый · 18 мм", 33000, "19dd850a5749fa88.jpg", 1.83, 3.66],
+    ["17 · матовый · 18 мм", 33000, "b1e938d0d831c262.jpg", 1.83, 3.66],
+    ["02 · матовый · 18 мм", 33000, "cb05861ab90341b0.jpg", 1.83, 3.66],
+    ["289 · матовый · 18 мм", 33000, "0ce227a43881e7d1.jpg", 1.83, 3.66],
+    ["322 · матовый · 18 мм", 33000, "4823cc18075baeba.jpg", 1.83, 3.66],
+    ["168 · матовый · 18 мм", 33000, "8b75c0d739e3ed5c.jpg", 1.83, 3.66],
+    ["130 · матовый · 18 мм", 33000, "dd37c770312987e5.jpg", 1.83, 3.66],
+    ["159 · матовый · 18 мм", 33000, "6ec3c922e7d9636f.jpg", 1.83, 3.66],
+    ["182 · матовый · 18 мм", 33000, "56ff1214069eeca4.jpg", 1.83, 3.66],
+    ["324G · матовый · 18 мм", 33000, "1cfea7d7c3efdbf3.jpg", 1.83, 3.66],
+    ["323 · матовый · 18 мм", 33000, "8060bff17685c8c3.jpg", 1.83, 3.66],
+    ["306 · матовый · 18 мм", 33000, "e11e1952dfe92e80.jpg", 1.83, 3.66],
+    ["303 · матовый · 18 мм", 33000, "0cb1e63c816d1072.jpg", 1.83, 3.66],
+    ["307 · матовый · 18 мм", 33000, "31cdbe1d343662ac.jpg", 1.83, 3.66],
+    ["137 · матовый · 18 мм", 33000, "10e370a6551fea83.jpg", 1.83, 3.66],
+    ["297 · матовый · 18 мм", 33000, "ad3d72a39460fa8a.jpg", 1.83, 3.66],
+    ["298 · матовый · 18 мм", 33000, "5ae39966cea6fc71.jpg", 1.83, 3.66],
+    ["294 · матовый · 18 мм", 33000, "d806b1c7ee94befc.jpg", 1.83, 3.66],
+    ["304 · матовый · 18 мм", 33000, "7235183614ca943b.jpg", 1.83, 3.66],
+    ["138 · матовый · 18 мм", 33000, "319eb15c594822a9.jpg", 1.83, 3.66],
+    ["112 · матовый · 18 мм", 33000, "e6503141759ab55a.jpg", 1.83, 3.66],
+    ["170 · матовый · 18 мм", 33000, "af01b56d85654cd3.jpg", 1.83, 3.66],
+    ["144 · матовый · 18 мм", 33000, "248fd5150ea5c189.jpg", 1.83, 3.66],
+    ["143 · матовый · 18 мм", 33000, "6dc0819c88eaa8e1.jpg", 1.83, 3.66],
+    ["102 · матовый · 18 мм", 33000, "a7df3939abf2e7ad.jpg", 1.83, 3.66],
+    ["142 · матовый · 18 мм", 33000, "67f5e069346385a3.jpg", 1.83, 3.66],
+    ["139 · матовый · 18 мм", 33000, "4f4231c2798f000d.jpg", 1.83, 3.66],
+    ["147 · матовый · 18 мм · вариант 1", 33000, "dc058ba505edfb7e.jpg", 1.83, 3.66],
+    ["175 · матовый · 18 мм", 33000, "8937bb0a4303e755.jpg", 1.83, 3.66],
+    ["301 · матовый · 18 мм", 33000, "ea568bfc2fa4b9f4.jpg", 1.83, 3.66],
+    ["52 · матовый · 18 мм", 33000, "eda7d924b644be87.jpg", 1.83, 3.66],
+    ["312 · матовый · 18 мм", 33000, "54d99809c3f8cad9.jpg", 1.83, 3.66],
+    ["96 · матовый · 18 мм", 33000, "34d95a4cdc1862f0.jpg", 1.83, 3.66],
+    ["55 · матовый · 18 мм", 33000, "2ae420f52749a855.jpg", 1.83, 3.66],
+    ["161D · матовый · 18 мм", 33000, "c63da565969fa1f9.jpg", 1.83, 3.66],
+    ["291 · матовый · 18 мм", 33000, "75922bf91ff5ccd9.jpg", 1.83, 3.66],
+    ["166 · матовый · 18 мм", 33000, "02256f07ac4ca72c.jpg", 1.83, 3.66],
+    ["97 · матовый · 18 мм", 33000, "93240a4a962a61c6.jpg", 1.83, 3.66],
+    ["Dynamic 121 (Premium) · матовый · 18 мм", 33000, "a145b387900f7805.jpg", 1.83, 3.66],
+    ["83 · матовый · 18 мм", 33000, "fcc350bfc1a5e959.jpg", 1.83, 3.66],
+    ["69 · матовый · 18 мм", 33000, "1cc51e866615d67a.jpg", 1.83, 3.66],
+    ["53 · матовый · 18 мм", 33000, "8f6eb26be25f4a57.jpg", 1.83, 3.66],
+    ["49 · матовый · 18 мм", 33000, "3d9c99753ef83b56.jpg", 1.83, 3.66],
+    ["40 · матовый · 18 мм", 33000, "48be0271850d3dea.jpg", 1.83, 3.66],
+    ["37 · матовый · 18 мм", 33000, "a6cd7b892b9711bd.jpg", 1.83, 3.66],
+    ["43 · матовый · 18 мм", 33000, "c8bbf58f19d99244.jpg", 1.83, 3.66],
+    ["315 · матовый · 18 мм", 33000, "8986307a10f1411f.jpg", 1.83, 3.66],
+    ["35 · матовый · 18 мм", 33000, "73d297489843ee10.jpg", 1.83, 3.66],
+    ["38 · матовый · 18 мм", 33000, "6f8cc08484fd86eb.jpg", 1.83, 3.66],
+    ["66W · матовый · 18 мм", 33000, "2f9efec466f0bf2e.jpg", 1.83, 3.66],
+    ["07W · матовый · 18 мм", 33000, "ec1cad5052d2fab5.jpg", 1.83, 3.66],
+    ["21W · матовый · 18 мм", 33000, "8f3b1f8822edb630.jpg", 1.83, 3.66],
+    ["139W · матовый · 18 мм", 33000, "8bda9ba7fe172b32.jpg", 1.83, 3.66],
+    ["112G · матовый · 18 мм", 33000, "f93d482e6f62b7e4.jpg", 1.83, 3.66],
+    ["147 · матовый · 18 мм · вариант 2", 33000, "dc058ba505edfb7e.jpg", 1.83, 3.66],
+    ["138W · матовый · 18 мм", 33000, "135c69f599b925d8.jpg", 1.83, 3.66],
+    ["194DUZ · матовый · 18 мм", 33000, "0fbf023e9e268d84.jpg", 1.83, 3.66],
+    ["195DUZ · матовый · 18 мм", 33000, "5d56b50b0eeb935b.jpg", 1.83, 3.66],
+    ["196DUZ · матовый · 18 мм", 33000, "285a4b2dc2371429.jpg", 1.83, 3.66],
+    ["318 · матовый · 18 мм", 33500, "74b9bcb7fc8a326e.jpg", 1.83, 3.66],
+    ["293 · матовый · 18 мм", 33500, "308263cde6e92617.jpg", 1.83, 3.66],
+    ["313 · матовый · 18 мм", 33500, "e9a7d083f31db52d.jpg", 1.83, 3.66],
+    ["311 · матовый · 18 мм", 33500, "9d6bd42c82f6b254.jpg", 1.83, 3.66],
+    ["288 · матовый · 18 мм", 33500, "ae1e7aad904bdc96.jpg", 1.83, 3.66],
+    ["283 · матовый · 18 мм", 33500, "8ad63b639d88b888.jpg", 1.83, 3.66],
+    ["11 · матовый · 18 мм", 33500, "064d5c23461fdf0e.jpg", 1.83, 3.66],
+    ["305 · матовый · 18 мм", 33500, "47a7613357b15199.jpg", 1.83, 3.66],
+    ["310 · матовый · 18 мм", 33500, "878a49a5fa223765.jpg", 1.83, 3.66],
+    ["285 · матовый · 18 мм", 33500, "47046b096b6ca9e5.jpg", 1.83, 3.66],
+    ["300 · матовый · 18 мм", 33500, "8932d3d219ab3e12.jpg", 1.83, 3.66],
+    ["317 · матовый · 18 мм", 33500, "1efc4395f07572ad.jpg", 1.83, 3.66],
+    ["282 · матовый · 18 мм", 33500, "f017b0e7ed6c04c8.jpg", 1.83, 3.66],
+    ["296 · матовый · 18 мм", 33500, "2acb805a52c8d657.jpg", 1.83, 3.66],
+    ["103 · матовый · 18 мм", 33500, "d4b9f61b26cce050.jpg", 1.83, 3.66],
+    ["181 · матовый · 18 мм", 33500, "f4f6786d1d1b4700.jpg", 1.83, 3.66],
+    ["180 · матовый · 18 мм", 33500, "6e15fe23aed76d23.jpg", 1.83, 3.66],
+    ["94 · матовый · 18 мм", 33500, "37f6cec299a34971.jpg", 1.83, 3.66],
+    ["314 · матовый · 18 мм", 33500, "5fe9fd467e904448.jpg", 1.83, 3.66],
+    ["95 · матовый · 18 мм", 33500, "f4feaa591e417533.jpg", 1.83, 3.66],
+    ["93 · матовый · 18 мм", 33500, "bb7d0051fcebfd99.jpg", 1.83, 3.66],
+    ["72 · матовый · 18 мм", 33500, "88326a2e33ddbc06.jpg", 1.83, 3.66],
+    ["19 · матовый · 18 мм", 33500, "1a7ada2670538233.jpg", 1.83, 3.66],
+    ["28 · матовый · 18 мм", 33500, "985fd51f9d4d6acf.jpg", 1.83, 3.66],
+    ["28W · матовый · 18 мм", 33500, "364296abd4706ed6.jpg", 1.83, 3.66],
+    ["Senkron 170 · матовый · 18 мм", 35000, "f8ec6f1af0475f5a.jpg", 1.83, 3.66],
+    ["senkron 138 · матовый · 18 мм", 35000, "eec96adaaf8aaa87.jpg", 1.83, 3.66],
+    ["senkron 159 · матовый · 18 мм", 35000, "743cee8904a40403.jpg", 1.83, 3.66],
+    ["senkron 02 · матовый · 18 мм", 35000, "89ce831754ba5903.jpg", 1.83, 3.66],
+    ["47D · матовый · 18 мм", 35000, "07f5ad07175cc306.jpg", 1.83, 3.66],
+    ["48D · матовый · 18 мм", 35000, "6ef3c6493c867518.jpg", 1.83, 3.66],
+    ["325 · матовый · 18 мм", 35000, "5e74c0e12c180e26.jpg", 1.83, 3.66],
+    ["116 (Premium) · матовый · 18 мм", 35000, "1c9d44000398c98d.jpg", 1.83, 3.66],
+    ["Dynamic 113 (Premium) · матовый · 18 мм", 35000, "daec0a5c973a6d81.jpg", 1.83, 3.66],
+    ["Dynamic 114 (Premium) · матовый · 18 мм", 35000, "817300deb5ed8e69.jpg", 1.83, 3.66],
+    ["Dynamic 115 (Premium) · матовый · 18 мм", 35000, "7bc373c18a723ce2.jpg", 1.83, 3.66],
+    ["Dynamic 117 (Premium) · матовый · 18 мм", 35000, "0ea42aa12d49fe19.jpg", 1.83, 3.66],
+    ["Dynamic 118 (Premium) · матовый · 18 мм", 35000, "921a3cb68c4f05de.jpg", 1.83, 3.66],
+    ["Dynamic 119 (Premium) · матовый · 18 мм", 35000, "d217a27803c17653.jpg", 1.83, 3.66],
+    ["Dynamic 120 (Premium) · матовый · 18 мм", 35000, "89555862aa1f25ec.jpg", 1.83, 3.66],
+    ["Dynamic 122 (Premium) · матовый · 18 мм", 35000, "14ac3ef486b55a02.jpg", 1.83, 3.66],
+    ["Premium 45 (E0) · матовый · 18 мм", 35000, "4d6f1e203af713b0.jpg", 1.83, 3.66],
+    ["Dynamic 64 (Premium) · матовый · 18 мм", 35000, "e0af071e14a510a2.jpg", 1.83, 3.66],
+    ["63 · матовый · 18 мм", 35000, "cfc6c936426d255e.jpg", 1.83, 3.66],
+    ["Premium 56 (E0) · матовый · 18 мм", 35000, "0b9230f44fc2815d.jpg", 1.83, 3.66],
+    ["46 · матовый · 18 мм", 35000, "0c0bc94391de7acb.jpg", 1.83, 3.66],
+    ["Premium 26 · матовый · 18 мм", 35000, "2fbfa02649c2bc20.jpg", 1.83, 3.66],
+    ["Premium 54 (E0) · матовый · 18 мм", 35000, "741d10b100313273.jpg", 1.83, 3.66],
+    ["Dynamic 65 (Premium) · матовый · 18 мм", 35000, "ce4a6b102e453192.jpg", 1.83, 3.66],
+    ["104G · матовый · 18 мм", 35000, "58bcec8a91a9313f.jpg", 1.83, 3.66],
+    ["105G · матовый · 18 мм", 35000, "ddeb03c7060e60ec.jpg", 1.83, 3.66],
+    ["107G · матовый · 18 мм", 35000, "3258e25152a53487.jpg", 1.83, 3.66],
+    ["108G · матовый · 18 мм", 35000, "242bc16ce5404c15.jpg", 1.83, 3.66],
+    ["110G · матовый · 18 мм", 35000, "c11a55dc38896305.jpg", 1.83, 3.66],
+    ["111G · матовый · 18 мм", 35000, "326ec4f82c198b33.jpg", 1.83, 3.66],
+    ["40G · матовый · 18 мм", 35000, "e0fa0d5dfcf9b140.jpg", 1.83, 3.66],
+    ["44G · матовый · 18 мм", 35000, "dd6dfe47cae69485.jpg", 1.83, 3.66],
+    ["Premium 33 (Е0) · матовый · 18 мм", 36000, "b243415be6ebfd66.jpg", 1.83, 3.66],
+    ["01 · глянец · 18 мм", 30000, "3c92ed15a6c9f21f.jpg", 1.83, 3.66],
+    ["07 · глянец · 18 мм", 30000, "8969f51bf7e9fb8c.jpg", 1.83, 3.66],
+    ["58 · глянец · 18 мм", 32500, "2127c65a11818b91.jpg", 1.83, 3.66],
+    ["02 · глянец · 18 мм", 32500, "49b4d32e2da757ff.jpg", 1.83, 3.66],
+    ["28 · глянец · 18 мм", 32500, "479ec9c94151b5ae.jpg", 1.83, 3.66],
+    ["43 · глянец · 18 мм", 32500, "6863ebe7adf9e44b.jpg", 1.83, 3.66],
+    ["55 · глянец · 18 мм", 32500, "61866aa0a2c7d34f.jpg", 1.83, 3.66],
+    ["102 · глянец · 18 мм", 32500, "3e65376d6c4c24bf.jpg", 1.83, 3.66],
+    ["139 · глянец · 18 мм", 32500, "a342171632c5aebb.jpg", 1.83, 3.66],
+    ["159 · глянец · 18 мм", 32500, "6ec3c922e7d9636f.jpg", 1.83, 3.66],
+    ["170 · глянец · 18 мм", 32500, "af01b56d85654cd3.jpg", 1.83, 3.66],
+    ["19 · глянец · 18 мм", 36000, "ae7608f5585b79cb.jpg", 1.83, 3.66],
+    ["21 · глянец · 18 мм", 36000, "67758f069c740f0e.jpg", 1.83, 3.66],
+    ["44 · глянец · 18 мм", 36000, "4ba19999c1e33233.jpg", 1.83, 3.66],
+    ["69 · глянец · 18 мм", 36000, "358e8d2081be37db.jpg", 1.83, 3.66],
+    ["93 · глянец · 18 мм", 36000, "bb7d0051fcebfd99.jpg", 1.83, 3.66],
+    ["94 · глянец · 18 мм", 36000, "37f6cec299a34971.jpg", 1.83, 3.66],
+    ["95 · глянец · 18 мм", 36000, "f4feaa591e417533.jpg", 1.83, 3.66],
+    ["96 · глянец · 18 мм", 36000, "34d95a4cdc1862f0.jpg", 1.83, 3.66],
+    ["97 · глянец · 18 мм", 36000, "93240a4a962a61c6.jpg", 1.83, 3.66],
+    ["138 · глянец · 18 мм", 36000, "06001202745fbaaf.jpg", 1.83, 3.66],
+    ["161 · глянец · 18 мм", 36000, "c63da565969fa1f9.jpg", 1.83, 3.66],
+    ["305 · глянец · 18 мм", 36000, "47a7613357b15199.jpg", 1.83, 3.66],
+    ["315 · глянец · 18 мм", 36000, "fe4126e7802952f4.jpg", 1.83, 3.66],
+    ["01 · фреза · 18 мм", 29500, "4fe1099ad2eee49d.jpg", 1.83, 3.66],
+    ["147 · фреза · 18 мм", 33000, "a7039b5583636cc9.jpg", 1.83, 3.66],
+    ["02 · фреза · 18 мм", 33000, "49b4d32e2da757ff.jpg", 1.83, 3.66],
+    ["143 · фреза · 18 мм", 33000, "4befb7ddd7048634.jpg", 1.83, 3.66],
+    ["102 · фреза · 18 мм", 33000, "a7df3939abf2e7ad.jpg", 1.83, 3.66],
+    ["182 · фреза · 18 мм", 33000, "e71a97836b106d83.jpg", 1.83, 3.66],
+    ["306 · фреза · 18 мм", 33000, "6947b05d01a4a51d.jpg", 1.83, 3.66],
+    ["185 · фреза · 18 мм", 33000, "dd986675b24c28ee.jpg", 1.83, 3.66],
+    ["181 · фреза · 18 мм", 33000, "f4f6786d1d1b4700.jpg", 1.83, 3.66],
+    ["293 · фреза · 18 мм", 33000, "2644c9cd41bc3a8c.jpg", 1.83, 3.66],
+    ["01 · 8 мм", 21000, "7ad82c01527fed74.jpg", 1.83, 3.66],
+    ["07 · 8 мм", 21000, "2c2d393a91bd9dd9.jpg", 1.83, 3.66],
+    ["11 · 8 мм", 21000, "4b97abf1ac19bfdb.jpg", 1.83, 3.66],
+    ["102 · 8 мм", 21000, "3e65376d6c4c24bf.jpg", 1.83, 3.66],
+    ["69 · 8 мм", 21000, "1cc51e866615d67a.jpg", 1.83, 3.66],
+    ["275 · 8 мм", 21000, "2c37c7e125386136.jpg", 1.83, 3.66],
+    ["02 · 8 мм", 21000, "4375aaa46bb05f8a.jpg", 1.83, 3.66],
+    ["2.44 м · 16 мм", 16000, "8969f51bf7e9fb8c.jpg", 1.83, 2.44],
+    ["02 · 16 мм", 29000, "ee333de4f20b38da.jpg", 1.83, 3.66],
+    ["55 · 16 мм", 29000, "61866aa0a2c7d34f.jpg", 1.83, 3.66],
+    ["3.66 м · 16 мм", 29000, "8969f51bf7e9fb8c.jpg", 1.83, 3.66],
+    ["326(senkron) · Senkron · 18 мм", 31000, "a9f2bb96cabf4104.jpg", 2.1, 2.8],
+    ["327(senkron) · Senkron · 18 мм", 31000, "68f7852cb6d7b6a8.jpg", 2.1, 2.8],
+    ["328(senkron) · Senkron · 18 мм", 31000, "27650f67f02fac74.jpg", 2.1, 2.8],
+    ["S203 · Cleaf · 18 мм", 77000, "9ad6721861d7e64c.jpg", 2.07, 2.8],
+    ["S176 · Cleaf · 18 мм", 77000, "0c5f65152528ee52.jpg", 2.07, 2.8],
+    ["S133 · Cleaf · 18 мм", 77000, "fcd2d73461f1ee35.jpg", 2.07, 2.8],
+    ["FB49 · Cleaf · 18 мм", 77000, "1a43d59c9aa79365.jpg", 2.07, 2.8],
+    ["FA33 · Cleaf · 18 мм", 77000, "aee495b23ed1bb60.jpg", 2.07, 2.8],
+    ["B073 · Cleaf · 18 мм", 77000, "e7bdf29235612197.jpg", 2.07, 2.8],
+    ["S160 · Cleaf · 18 мм", 85000, "cacc1dd68b6f230f.jpg", 2.07, 2.8],
+    ["S158 · Cleaf · 18 мм", 85000, "25000e5168c3d869.jpg", 2.07, 2.8],
+    ["S083 · Cleaf · 18 мм", 85000, "4c6297a324fa57a5.jpg", 2.07, 2.8],
+    ["S072 · Cleaf · 18 мм", 85000, "c40fb4eb48236907.jpg", 2.07, 2.8],
+    ["S071 · Cleaf · 18 мм", 85000, "4800d5fa14a48948.jpg", 2.07, 2.8],
+    ["S016 · Cleaf · 18 мм", 85000, "aebffe6252d550f5.jpg", 2.07, 2.8],
+    ["U129 · Cleaf · 18 мм", 95000, "2cf319f550060c1c.jpg", 2.07, 2.8],
+    ["S171 · Cleaf · 18 мм", 95000, "7dbf0914dcd350b5.jpg", 2.07, 2.8]
+  ];
+  const sheetArea = ([, , , width = 1.22, length = 2.8]) => width * length;
+  function createPicker(host, isExcel, refresh, items = decors) {
+    const ldsp = items === ldspDecors;
+    const material = ldsp ? "ЛДСП" : "AGT";
     host.innerHTML = '<details class="box decor"><summary></summary>' +
-      '<input type="search" placeholder="Поиск по артикулу" aria-label="Артикул AGT">' +
+      '<input type="search" placeholder="Поиск по артикулу" aria-label="Артикул декора">' +
       '<div class="choices"></div><p hidden>Артикул не найден</p></details>' +
       '<div class="hint"><a href="https://lamito.am/product-category/agt-%d5%b4%d5%a4%d6%86/" target="_blank" rel="noopener">Lamito</a> · 19.12.2026 · лист 1,22 × 2,80 м</div>';
-    if (isExcel) {
+    if (ldsp) {
+      host.querySelector("a").href = "https://lamito.am/product-category/լամինատներ/";
+      host.querySelector(".hint").lastChild.textContent = " · 22.12.2026";
+    }
+    if (isExcel && ldsp) {
+      host.querySelector(".hint").append(" · Шкафы включают матовый 01 (18 мм). Учитывается разница в цене декора.");
+    } else if (isExcel) {
       host.querySelector(".hint").append(" · Декор меняет стоимость фасадов по указанной площади.");
     }
     const details = host.querySelector("details");
@@ -427,13 +626,14 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       search.value = "";
       filter();
     }
-    for (const item of decors) {
+    for (const item of items) {
       const button = document.createElement("button");
       button.type = "button";
-      const [name, price, image] = item;
-      button.innerHTML = '<img loading="lazy" alt="" referrerpolicy="no-referrer" src="agt/' +
-        encodeURIComponent(image) + '"><span>AGT ' + esc(name) + '<span class="hint" style="display:block">' +
-        money(price) + ' за лист · ' + money(price / sheetArea) + ' за м²</span></span>';
+      const [name, price, image, width, length] = item;
+      button.innerHTML = '<img loading="lazy" alt="" referrerpolicy="no-referrer" src="' + (ldsp ? 'ldsp/' : 'agt/') + '' +
+        encodeURIComponent(image) + '"><span>' + material + ' ' + esc(name) + '<span class="hint" style="display:block">' +
+        (ldsp ? fmt1(width) + ' × ' + fmt1(length) + ' м · ' : '') +
+        money(price) + ' за лист · ' + money(price / sheetArea(item)) + ' за м²</span></span>';
       list.append(button);
       button.onclick = () => {
         choose(button, item);
@@ -442,10 +642,12 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       };
       if (!summary.textContent) choose(button, item);
     }
-    return { rate: () => selected[1] / sheetArea, label: () => selected[0] };
+    return { rate: () => selected[1] / sheetArea(selected), label: () => selected[0] };
   }
   const modulePicker = createPicker($("moduleDecor"), false, render);
   const pricePicker = createPicker($("priceDecor"), true, renderRates);
+  const moduleLdsp = createPicker($("moduleLdsp"), false, render, ldspDecors);
+  const priceLdsp = createPicker($("priceLdsp"), true, renderRates, ldspDecors);
   const profiles = [
   {
     "name": "ЛДСП",
@@ -815,6 +1017,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
   const format = value => value.toLocaleString("ru-RU", {maximumFractionDigits: 3});
   const amdPerRub = 4.3198;
   const fromRub = rubles => money(rubles * amdPerRub);
+  profiles.push({ ...profiles[1], name: "МДФ Эмаль" });
   const forms = profiles.map((profile, index) => {
     $("material").add(new Option(profile.name, index));
     const form = document.createElement("form");
@@ -854,7 +1057,8 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
           area.dataset.price = facadeRow[1];
           hint.textContent = "Цена " + fromRub(facadeRow[1]) + " за м²";
         } else {
-          hint.textContent = "Справочно · без доплаты";
+          area.dataset.name = "Фасад, кв м";
+          area.dataset.price = 0;
         }
         const automatic = panel.querySelector("button");
         automatic.style.cssText = "background:var(--acc);color:white;border:0;border-radius:8px;padding:10px";
@@ -893,14 +1097,22 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
     const form = forms[$("material").selectedIndex];
     for (const item of forms) item.hidden = item !== form;
     form.updateArea();
-    $("priceDecor").hidden = !profiles[$("material").selectedIndex].name.includes("AGT");
-    if (!$("priceDecor").hidden) {
-      const facade = form.querySelector('[data-name="Фасад, кв м"]');
-      const rate = pricePicker.rate();
+    const material = profiles[$("material").selectedIndex].name;
+    $("priceDecor").hidden = material !== "AGT";
+    $("priceLdsp").hidden = material !== "ЛДСП";
+    const facade = form.elements.area;
+    let facadeName = "МДФ Эмаль";
+    if (material !== "МДФ Эмаль") {
+      const ldsp = material === "ЛДСП";
+      const picker = ldsp ? priceLdsp : pricePicker;
+      const base = ldsp ? ldspDecors[0][1] / sheetArea(ldspDecors[0]) : 0;
+      const rate = picker.rate() - base;
       facade.dataset.price = rate / amdPerRub;
+      facadeName = material + " " + picker.label();
       facade.closest("label").querySelector(".hint").textContent =
-        "AGT " + pricePicker.label() + " · " + money(rate) + " за м²" +
-        (Number(facade.value) > 0 ? " · " + money(rate * Number(facade.value)) : " · Введите метраж или площадь");
+        facadeName + " · " + (ldsp ? "разница " : "") + money(rate) + " за м² · " +
+        money(rate * Number(facade.value));
+      if (ldsp) facadeName = "Разница за " + facadeName;
     }
     $("estimate").innerHTML = "";
     $("tot").textContent = "";
@@ -917,7 +1129,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       if (!quantity) continue;
       const sum = quantity * Number(input.dataset.price);
       subtotal += sum;
-      rows += `<tr><td>${esc(input === form.elements.area ? "Фасад AGT " + pricePicker.label() + ", м²" : input.dataset.name)}</td><td class="n">${format(quantity)}</td><td class="n">${fromRub(sum)}</td></tr>`;
+      rows += `<tr><td>${esc(input === form.elements.area ? facadeName + ", м²" : input.dataset.name)}</td><td class="n">${format(quantity)}</td><td class="n">${fromRub(sum)}</td></tr>`;
     }
     const percent = Number(form.elements.assembly.value);
     const assembly = subtotal * percent / 100;
