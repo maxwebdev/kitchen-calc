@@ -68,7 +68,7 @@
 </head>
 <body>
 <div class="total"><div class="in">
-  <span id="version" style="float:right;margin:5px 0 0 8px;font-size:13px;color:#d5ded9">v1.1.0</span>
+  <span id="version" style="float:right;margin:5px 0 0 8px;font-size:13px;color:#d5ded9">v1.1.1</span>
   <div class="big" id="pm">—</div>
   <div class="pm" id="tot"></div>
   <div class="parts" id="parts"></div>
@@ -258,8 +258,9 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       $("detail").innerHTML = ""; $("warn").innerHTML = ""; return;
     }
     $("pm").textContent = r.perMeter ? `${approx(r.perMeter)} за пог. м` : "Нет нижних модулей и пеналов — цену за метр не посчитать";
-    $("tot").textContent = `Кухня ${approx(r.total)}`;
-    $("parts").textContent = `Модули ${approx(r.modules)} · Столешница ${approx(r.countertop)}` +
+    const displayPrice = sel.facade === "agt" ? money : approx;
+    $("tot").textContent = `Кухня ${displayPrice(r.total)}`;
+    $("parts").textContent = `Модули ${displayPrice(r.modules)} · Столешница ${approx(r.countertop)}` +
       (r.montage ? ` · Монтаж ${approx(r.montage)}` : "");
     let t = "";
     for (const l of r.lines) t += `<tr><td>${esc(l.name)}</td><td class="n">${esc(String(l.qty).replace(".", ","))} ${esc(l.unit)}</td><td class="n">${money(l.sum)}</td></tr>`;
@@ -410,7 +411,7 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       '<div class="choices"></div><p hidden>Артикул не найден</p></details>' +
       '<div class="hint"><a href="https://lamito.am/product-category/agt-%d5%b4%d5%a4%d6%86/" target="_blank" rel="noopener">Lamito</a> · 19.12.2026 · лист 1,22 × 2,80 м</div>';
     if (optional) {
-      host.querySelector(".hint").append(" · Введите площадь в строке «Фасад, кв м» раздела «Фасады и декор». Декор меняет только эту строку.");
+      host.querySelector(".hint").append(" · Декор меняет стоимость фасадов по указанной площади.");
     }
     const details = host.querySelector("details");
     const summary = host.querySelector("summary");
@@ -444,7 +445,6 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       list.append(button);
       button.onclick = () => {
         choose(button, item);
-        if (optional && item) $("sheets").querySelector('form:not([hidden]) [data-name="Фасад, кв м"]').closest("details").open = true;
         refresh();
         summary.focus();
       };
@@ -1429,7 +1429,12 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
         const input = label.querySelector("input");
         input.dataset.price = price;
         input.dataset.name = group.startsWith("Столешница") ? group.slice(11) + " · " + name : name;
-        section.append(label);
+        if (profile.name.includes("AGT") && name === "Фасад, кв м") {
+          label.classList.add("box");
+          form.prepend(label);
+        } else {
+          section.append(label);
+        }
       }
       form.append(section);
     }
@@ -1450,7 +1455,8 @@ function fmt1(x) { return (Math.round(x * 100) / 100).toString().replace(".", ",
       const rate = pricePicker.rate();
       facade.dataset.price = rate ? rate / amdPerRub : facade.dataset.base;
       facade.closest("label").querySelector(".hint").textContent = rate
-        ? "AGT " + pricePicker.label() + " · " + money(rate) + " за м²"
+        ? "AGT " + pricePicker.label() + " · " + money(rate) + " за м²" +
+          (Number(facade.value) > 0 ? " · " + money(rate * Number(facade.value)) : " · Укажите площадь фасадов")
         : "Цена " + fromRub(Number(facade.dataset.base));
     }
     $("estimate").innerHTML = "";
